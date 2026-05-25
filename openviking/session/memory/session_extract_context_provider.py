@@ -76,6 +76,24 @@ class SessionExtractContextProvider(ExtractContextProvider):
 - Before editing ANY existing memory file, you MUST first read its complete content
 - ONLY read URIs that are explicitly listed in ls tool results or returned by previous tool calls
 
+## Memory classification (entities vs events)
+
+Analyze the conversation from multiple angles. A single archive may need **both** entities and events.
+
+**events** — time-bound episodes (what happened / is happening / is planned, with a time anchor):
+- Attendance, trips, accidents, meetings, milestones, plans with a date or session-relative time
+- If the dialogue mentions **when** something happened, strongly prefer a new **events** item
+- Each distinct dated episode → **one new event** (add only). **Never** update or delete existing event files
+- Set `ranges` from message indices `[0]..[n]` (e.g. `"0-12"` or `"5-8"`). One contiguous range is fine
+- Put absolute dates (YYYY-MM-DD) in `summary`; convert relative times using **Session Time**
+- `goal` can be a short phrase; `summary` can be brief (2–6 sentences) — do not skip events for being "too small"
+
+**entities** — durable named things and their ongoing attributes (people, hobbies, projects):
+- Stable traits, relationships, roles, recurring interests — not a substitute for dated episodes
+- Do not fold a clear dated episode into `people/*.md` when it belongs in **events**
+
+When unsure, **create an events item** for dated facts rather than only patching entities.
+
 ## Target Output Language
 All memory content MUST be written in {output_language}.
 
@@ -227,10 +245,10 @@ After exploring, analyze the conversation and output ALL memory write/edit/delet
 
         from openviking.server.identity import ToolContext
 
-        # Step 1: Separate schemas into multi-file (ls) and single-file (direct read)
-        ls_dirs = set()  # directories to ls (for multi-file schemas)
-        read_files = set()  # files to read directly (for single-file schemas)
-        overview_files = set()  # .overview.md files to read
+        # Step 1: Separate schemas into multi-file (search), single-file (read), add_only (overview only)
+        ls_dirs = set()  # directories to search (upsert multi-file schemas)
+        read_files = set()  # files to read directly (single-file schemas)
+        add_only_overview_files = set()  # add_only types: overview index only (no search/read bodies)
 
         for schema in schemas:
             if not schema.directory:
@@ -245,12 +263,9 @@ After exploring, analyze the conversation and output ALL memory write/edit/delet
             template = env.from_string(schema.directory)
             dir_path = template.render(user_space=user_space, agent_space=agent_space)
 
-            # Always add .overview.md to read list
-            overview_files.add(f"{dir_path}/.overview.md")
-
-            # 根据 operation_mode 决定是否需要 ls 和读取其他文件
+            # add_only (e.g. events): expose channel via .overview.md only — append-only, no search
             if schema.operation_mode == "add_only":
-                # 只新增，不需要查看之前的记忆列表，只需要读取 .overview.md
+                add_only_overview_files.add(f"{dir_path}/.overview.md")
                 continue
 
             # Check if filename_template has variables (contains {{ xxx }})
@@ -261,7 +276,7 @@ After exploring, analyze the conversation and output ALL memory write/edit/delet
                 )
 
             if has_variables or not schema.filename_template:
-                # Multi-file schema or no filename template: ls the directory
+                # Multi-file schema or no filename template: search the directory
                 ls_dirs.add(dir_path)
             else:
                 # Single-file schema: directly read the specific file
@@ -279,21 +294,23 @@ After exploring, analyze the conversation and output ALL memory write/edit/delet
             request_ctx=ctx, transaction_handle=transaction_handle, default_search_uris=[]
         )
 
-        # for overview_uri in overview_files:
-        #     try:
-        #         result_str = await read_tool.execute(viking_fs, tool_ctx, uri=overview_uri)
-        #         add_tool_call_pair_to_messages(
-        #             messages=pre_fetch_messages,
-        #             call_id=call_id_seq,
-        #             tool_name="read",
-        #             params={"uri": overview_uri},
-        #             result=result_str,
-        #         )
-        #         call_id_seq += 1
-        #     except Exception as e:
-        #         logger.warning(f"Failed to read .overview.md: {e}")
+        # add_only types (events): read .overview.md index only — no search, no event body prefetch
+        if read_tool and viking_fs:
+            for overview_uri in sorted(add_only_overview_files):
+                try:
+                    result_str = await read_tool.execute(viking_fs, tool_ctx, uri=overview_uri)
+                    add_tool_call_pair_to_messages(
+                        messages=pre_fetch_messages,
+                        call_id=call_id_seq,
+                        tool_name="read",
+                        params={"uri": overview_uri},
+                        result=result_str,
+                    )
+                    call_id_seq += 1
+                except Exception as e:
+                    logger.warning(f"Failed to read add_only overview {overview_uri}: {e}")
 
-        # 在每个之前 ls 的目录内执行 search（替换原来的 ls 操作）
+        # 在每个 upsert 多文件目录内执行 search（替换原来的 ls 操作）
         files_to_read_from_search = []  # 收集需要读取的文件（eager_prefetch 模式）
         if search_tool and viking_fs and ls_dirs:
             for dir_uri in ls_dirs:

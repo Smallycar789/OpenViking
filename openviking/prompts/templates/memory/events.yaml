@@ -1,19 +1,13 @@
 memory_type: events
 description: |
-  # Guidelines
-  - The summary must include information records related to the entities involved, with attention to detail, especially emphasizing commitments, agreements, or proposals that may be referenced in the future (for example: Xiaoming once asked, "Do you need me to help you get a membership?" and Xiaosen replied, "Let's talk about it later"), and nothing should be omitted. If there is a time expression (such as "yesterday"), the date must be converted to a specific year, month, and day format according to when the event occurred.
-  - Include all facts as comprehensively as possible, especially requests made by specific roles and mark major events.
-  - Convert dialogue into indirect speech, covering emotions and speaker characteristics, recording the user's emotional state, conversation content, emotional feedback (such as happy, sad, curious, etc.), and the assistant's response.
-  - Create a coherent narrative, retaining key dramatic elements.
-  - Use a third-person perspective.
-  - If possible, combine the user's current behavior and reactions to speculate on the user's possible thoughts or actions.
-  - Describe the complete content of an event within a single event as much as possible; do not split one event into multiple parts.
-  - Record content that mentions time.
+  Time-bound episodes: what happened, is happening, or is planned, with a date or time anchor.
+  Create a **new** event file for each distinct episode in the current archive. Do not update old events.
+  When the conversation mentions when something occurred, prefer events over stuffing the fact into entities.
+  Summaries may be concise; partial detail is acceptable — missing a small dated fact is worse than a short event.
 directory: "viking://user/{{ user_space }}/memories/events"
 filename_template: "{{ extract_context.get_year(ranges) }}/{{ extract_context.get_month(ranges) }}/{{ extract_context.get_day(ranges) }}/{{ event_name }}.md"
 enabled: true
-# 操作模式：add_only 表示只新增记忆，不需要查看之前的记忆列表
-# upsert 表示新增或更新（默认行为）
+# add_only: append new event files only; prefetch reads events/.overview.md index (no search of past event bodies)
 operation_mode: "add_only"
 content_template: |
   time: {{extract_context.get_first_message_time_with_weekday_from_ranges(ranges|default(''))|default('N/A')}}
@@ -31,24 +25,23 @@ fields:
   - name: event_name
     type: string
     description: |
-      Event name in Chinese or English. If English, use lowercase with underscores, max 3 words. Do not include any dates.
+      Short slug for the episode (English lowercase_with_underscores preferred, max 4 words). No dates in the name.
     merge_op: immutable
 
   - name: goal
     type: string
     description: |
-      Summarize the purpose of the content in 5 words or less
+      Optional one-line purpose (≤ 8 words). Use a brief label such as "community support" or "family trip" if obvious; otherwise a short topic phrase.
 
   - name: summary
     type: string
     description: |
-      Based on the content of the above fields, compile a description to outline the complete Fact content.
-      Use specific year-month-day dates instead of vague terms such as yesterday, last week, and tomorrow.
+      Factual summary of what happened (2–8 sentences is enough). Include who, what, and absolute dates (YYYY-MM-DD).
+      Convert relative times using the archive Session Time. Brief is fine; do not omit the episode for lack of detail.
 
   - name: ranges
     type: string
     description: |
-      Conversation message index ranges to extract, format: "start-end,start-end,..."
-      Example: "0-3,40-45" means extract messages 0-3 and 40-45.
+      Message index range(s) for this episode, format "start-end" or "start-end,start-end".
+      Example: "0-12" for the whole archive, or "5-8" for a short exchange. One range covering the relevant turns is sufficient.
     merge_op: immutable
-

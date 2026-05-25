@@ -28,13 +28,21 @@ class TestProviderInstruction:
             in instruction
         )
 
-    def test_instruction_contains_output_language(self):
-        """Test that instruction includes the output language setting."""
-        mock_messages = []
-        provider = SessionExtractContextProvider(messages=mock_messages)
+    def test_instruction_contains_entities_vs_events_classification(self):
+        """Test that instruction guides entities vs events and proactive dated events."""
+        provider = SessionExtractContextProvider(messages=[])
 
         instruction = provider.instruction()
 
-        # Check that output language instruction is present
+        assert "Memory classification (entities vs events)" in instruction
+        assert "strongly prefer a new **events** item" in instruction
+        assert "Never** update or delete existing event files" in instruction
+
+    def test_instruction_contains_output_language(self):
+        """Test that instruction includes the output language setting."""
+        provider = SessionExtractContextProvider(messages=[])
+
+        instruction = provider.instruction()
+
         assert "Target Output Language" in instruction
         assert "All memory content MUST be written in" in instruction

@@ -1,9 +1,9 @@
 memory_type: events
 description: |
-  Time-bound episodes: what happened, is happening, or is planned, with a date or time anchor.
-  Create a **new** event file for each distinct episode in the current archive. Do not update old events.
-  When the conversation mentions when something occurred, prefer events over stuffing the fact into entities.
-  Summaries may be concise; partial detail is acceptable — missing a small dated fact is worse than a short event.
+  Timeline episodes: append-only dated entries on the user's event timeline.
+  **One event file per distinct date anchor** (one who-did-what-on-when fact). Do not merge unrelated dated facts into one event.
+  Create a **new** event per distinct episode in the current archive; do not update or delete past event files.
+  Use **entities** for durable profiles; use **events** for searchable timeline anchors — both may appear in one extract.
 directory: "viking://user/{{ user_space }}/memories/events"
 filename_template: "{{ extract_context.get_year(ranges) }}/{{ extract_context.get_month(ranges) }}/{{ extract_context.get_day(ranges) }}/{{ event_name }}.md"
 enabled: true
@@ -31,17 +31,25 @@ fields:
   - name: goal
     type: string
     description: |
-      Optional one-line purpose (≤ 8 words). Use a brief label such as "community support" or "family trip" if obvious; otherwise a short topic phrase.
+      Optional one-line label for this timeline slot (≤ 8 words), e.g. "lgbtq support group" or "charity race".
 
   - name: summary
     type: string
     description: |
-      Factual summary of what happened (2–8 sentences is enough). Include who, what, and absolute dates (YYYY-MM-DD).
-      Convert relative times using the archive Session Time. Brief is fine; do not omit the episode for lack of detail.
+      Use this **exact structured template** (fill every line; keep Details to 1–4 sentences):
+
+      Date: YYYY-MM-DD
+      Who: <person or role>
+      What: <single concrete occurrence>
+      Source: <optional: relative phrase resolved from Session Time, e.g. "yesterday" → 2023-05-07>
+      Details: <chronological facts for this episode only; no unrelated events>
+
+      Rules: Date must be absolute YYYY-MM-DD (resolve yesterday/last week/last Tuesday from Session Time).
+      One summary = one date anchor. This text is indexed on the timeline; entities may link here.
 
   - name: ranges
     type: string
     description: |
-      Message index range(s) for this episode, format "start-end" or "start-end,start-end".
-      Example: "0-12" for the whole archive, or "5-8" for a short exchange. One range covering the relevant turns is sufficient.
+      Message index span for **this episode only**, format "start-end" (prefer narrow ranges like "5-8").
+      Avoid "0-N" covering the whole archive unless the entire archive is one single dated episode.
     merge_op: immutable

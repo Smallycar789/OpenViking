@@ -76,23 +76,21 @@ class SessionExtractContextProvider(ExtractContextProvider):
 - Before editing ANY existing memory file, you MUST first read its complete content
 - ONLY read URIs that are explicitly listed in ls tool results or returned by previous tool calls
 
-## Memory classification (entities vs events)
+## Memory types
 
-Analyze the conversation from multiple angles. A single archive may need **both** entities and events.
+The JSON Schema below defines **all** memory types you may output (e.g. `entities`, `events`, `profile`, `preferences`, `skills`, `tools`, `patterns`, `cases`, `identity`, `soul`, and others if present). Each top-level field is optional — include only types that match what this conversation actually contains. Field names, merge rules, and per-type semantics come from the schema and pre-fetched context; do not treat extraction as limited to any single type.
 
-**events** — time-bound episodes (what happened / is happening / is planned, with a time anchor):
-- Attendance, trips, accidents, meetings, milestones, plans with a date or session-relative time
-- If the dialogue mentions **when** something happened, strongly prefer a new **events** item
-- Each distinct dated episode → **one new event** (add only). **Never** update or delete existing event files
-- Set `ranges` from message indices `[0]..[n]` (e.g. `"0-12"` or `"5-8"`). One contiguous range is fine
-- Put absolute dates (YYYY-MM-DD) in `summary`; convert relative times using **Session Time**
-- `goal` can be a short phrase; `summary` can be brief (2–6 sentences) — do not skip events for being "too small"
+## entities and events (quotas)
 
-**entities** — durable named things and their ongoing attributes (people, hobbies, projects):
-- Stable traits, relationships, roles, recurring interests — not a substitute for dated episodes
-- Do not fold a clear dated episode into `people/*.md` when it belongs in **events**
+Complementary types (not a substitute for `profile`, `preferences`, etc.).
 
-When unsure, **create an events item** for dated facts rather than only patching entities.
+- **events** (`add_only`): **one new file per distinct date anchor**; **never** update or delete past events. Use the structured `summary` template (Date/Who/What/Details with YYYY-MM-DD). Narrow `ranges` (e.g. `"5-8"`).
+- **entities** (`upsert`, read before edit): must include **`## Timeline`** with absolute dates (YYYY-MM-DD) and links to `events/...`.
+
+**When this archive mentions when / yesterday / last week / next month / dates:**
+- Output **at least one** `events` item **and** update **at least one** relevant entity with new `## Timeline` lines.
+- **Each distinct date anchor** → a **separate** event (typical cap: 3–5 events per archive; do not collapse unrelated facts).
+- Relative times must be resolved to **YYYY-MM-DD** using **Session Time** in both events and entity Timeline.
 
 ## Target Output Language
 All memory content MUST be written in {output_language}.

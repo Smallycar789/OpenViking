@@ -28,15 +28,25 @@ class TestProviderInstruction:
             in instruction
         )
 
-    def test_instruction_contains_entities_vs_events_classification(self):
-        """Test that instruction guides entities vs events and proactive dated events."""
+    def test_instruction_lists_all_memory_types_not_only_entities_events(self):
+        """Test that instruction references full schema, not only entities/events."""
         provider = SessionExtractContextProvider(messages=[])
 
         instruction = provider.instruction()
 
-        assert "Memory classification (entities vs events)" in instruction
-        assert "strongly prefer a new **events** item" in instruction
-        assert "Never** update or delete existing event files" in instruction
+        assert "## Memory types" in instruction
+        assert "JSON Schema below defines **all** memory types" in instruction
+        assert "`profile`" in instruction
+        assert "`preferences`" in instruction
+        assert "do not treat extraction as limited to any single type" in instruction
+        assert "## entities and events (quotas)" in instruction
+        assert "one new file per distinct date anchor" in instruction
+        assert "## Timeline" in instruction
+        assert "at least one** `events` item" in instruction
+        assert "never** update or delete past events" in instruction
+        assert "Memory types (entities vs events)" not in instruction
+        assert "strongly prefer" not in instruction
+        assert "When unsure" not in instruction
 
     def test_instruction_contains_output_language(self):
         """Test that instruction includes the output language setting."""

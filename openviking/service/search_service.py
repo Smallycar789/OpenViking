@@ -13,6 +13,7 @@ from openviking.server.identity import RequestContext
 from openviking.storage.viking_fs import VikingFS
 from openviking_cli.exceptions import InvalidArgumentError, NotInitializedError
 from openviking_cli.utils import get_logger
+from openviking.telemetry import tracer
 
 if TYPE_CHECKING:
     from openviking.session import Session
@@ -41,6 +42,7 @@ class SearchService:
             raise NotInitializedError("VikingFS")
         return self._viking_fs
 
+    @tracer("search_service.search", ignore_result=False, ignore_args=False)
     async def search(
         self,
         query: str,
@@ -86,6 +88,7 @@ class SearchService:
         )
         return result
 
+    @tracer("search_service.find", ignore_result=False, ignore_args=False)
     async def find(
         self,
         query: str,

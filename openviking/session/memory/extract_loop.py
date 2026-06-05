@@ -96,6 +96,7 @@ class ExtractLoop:
 
         self._tool_ctx = None
 
+    @tracer("extract_loop.run", ignore_result=False)
     async def run(self) -> Tuple[Optional[Any], List[Dict[str, Any]]]:
         """
         Run the simplified ReAct loop for memory updates.

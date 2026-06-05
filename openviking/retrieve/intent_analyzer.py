@@ -14,6 +14,7 @@ from openviking_cli.retrieve.types import ContextType, QueryPlan, TypedQuery
 from openviking_cli.utils.config import get_openviking_config
 from openviking_cli.utils.llm import parse_json_from_response
 from openviking_cli.utils.logger import get_logger
+from openviking.telemetry import tracer
 
 logger = get_logger(__name__)
 
@@ -35,6 +36,7 @@ class IntentAnalyzer:
         """Initialize intent analyzer."""
         self.max_recent_messages = max_recent_messages
 
+    @tracer("retrieval.intent_analyze", ignore_result=False, ignore_args=False)
     async def analyze(
         self,
         compression_summary: str,

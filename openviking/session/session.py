@@ -1182,7 +1182,7 @@ class Session:
             "trace_id": trace_id,
         }
 
-    @tracer("session.commit.phase2", ignore_result=True, ignore_args=True)
+    @tracer("session.commit.phase2", ignore_result=False, ignore_args=True)
     async def _run_memory_extraction(
         self,
         task_id: str,

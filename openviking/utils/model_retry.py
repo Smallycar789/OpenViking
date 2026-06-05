@@ -142,8 +142,8 @@ def retry_sync(
     func: Callable[[], T],
     *,
     max_retries: int,
-    base_delay: float = 0.5,
-    max_delay: float = 8.0,
+    base_delay: float = 2.0,
+    max_delay: float = 60.0,
     jitter: bool = True,
     is_retryable: Callable[[Exception], bool] = is_retryable_api_error,
     logger=None,
@@ -182,8 +182,8 @@ async def retry_async(
     func: Callable[[], Awaitable[T]],
     *,
     max_retries: int,
-    base_delay: float = 0.5,
-    max_delay: float = 8.0,
+    base_delay: float = 2.0, #0.5
+    max_delay: float = 60.0, #8.0
     jitter: bool = True,
     is_retryable: Callable[[Exception], bool] = is_retryable_api_error,
     logger=None,

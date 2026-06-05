@@ -441,7 +441,7 @@ class SessionCompressorV2:
                 except Exception as e:
                     logger.warning(f"Failed to release transaction lock: {e}")
 
-    @tracer(ignore_result=True)
+    @tracer(ignore_result=False)
     async def extract_agent_memories(
         self,
         messages: List[Message],

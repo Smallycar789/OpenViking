@@ -23,7 +23,7 @@ from openviking.retrieve.retrieval_stats import get_stats_collector
 from openviking.server.identity import RequestContext, Role
 from openviking.storage import VikingDBManager, VikingDBManagerProxy
 from openviking.storage.viking_fs import get_viking_fs
-from openviking.telemetry import get_current_telemetry
+from openviking.telemetry import get_current_telemetry, tracer
 from openviking.utils.time_utils import parse_iso_datetime
 from openviking_cli.retrieve.types import (
     ContextType,
@@ -91,6 +91,7 @@ class HierarchicalRetriever:
                 f"[HierarchicalRetriever] Rerank not configured, using vector search only with threshold={self.threshold}"
             )
 
+    @tracer("retrieval.hierarchical_retrieve", ignore_result=False, ignore_args=False)
     async def retrieve(
         self,
         query: TypedQuery,

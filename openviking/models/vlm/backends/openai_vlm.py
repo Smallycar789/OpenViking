@@ -309,7 +309,7 @@ class OpenAIVLM(VLMBase):
             operation_name="OpenAI VLM completion",
         )
 
-    @tracer("openai.vlm.call", ignore_result=True, ignore_args=["messages"])
+    @tracer("openai.vlm.call", ignore_result=False, ignore_args=False)
     async def get_completion_async(
         self,
         prompt: str = "",

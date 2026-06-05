@@ -409,7 +409,7 @@ class LiteLLMVLMProvider(VLMBase):
             operation_name="LiteLLM VLM completion",
         )
 
-    @tracer("litellm.vlm.call", ignore_result=True, ignore_args=["messages"])
+    @tracer("litellm.vlm.call", ignore_result=False, ignore_args=False)
     async def get_completion_async(
         self,
         prompt: str = "",

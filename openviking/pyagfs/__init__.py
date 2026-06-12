@@ -65,32 +65,65 @@ def _is_compatible_ragfs_extension(path: str, ext_suffix: str) -> bool:
     return name.endswith((".so", ".dylib", ".pyd"))
 
 
+def _ragfs_candidate_paths():
+    patterns = (
+        "ragfs_python.cpython-*",
+        "ragfs_python.cp*",
+        "ragfs_python.abi3.*",
+        "ragfs_python.*",
+    )
+    candidates = []
+    for pattern in patterns:
+        candidates.extend(glob.glob(str(_LIB_DIR / pattern)))
+    return sorted(set(candidates))
+
+
+def _format_ragfs_load_error(errors):
+    ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or "<unknown>"
+    candidates = _ragfs_candidate_paths()
+    candidate_text = ", ".join(candidates) if candidates else "<none>"
+    detail_text = "; ".join(errors) if errors else "no compatible vendored artifact found"
+    return (
+        "Rust binding not available. "
+        f"python={sys.executable}, "
+        f"version={sys.version.split()[0]}, "
+        f"ext_suffix={ext_suffix}, "
+        f"lib_dir={_LIB_DIR}, "
+        f"candidates={candidate_text}, "
+        f"details={detail_text}. "
+        "Run `pip install -e .` from the OpenViking checkout to rebuild the vendored "
+        "ragfs_python binding for this environment."
+    )
+
+
 def _find_ragfs_so():
     """Locate the ragfs_python native extension inside openviking/lib/.
 
     Returns the path to the ``.so`` / ``.dylib`` / ``.pyd`` file, or *None*.
     """
-    try:
-        ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
-        # Exact match first: ragfs_python.cpython-312-darwin.so or ragfs_python.abi3.so
-        exact = _LIB_DIR / f"ragfs_python{ext_suffix}"
-        if exact.exists():
-            return str(exact)
-        # Try abi3 suffix explicitly first (stable ABI)
-        abi3_suffix = ".abi3.so"
-        if sys.platform == "win32":
-            abi3_suffix = ".abi3.pyd"
-        abi3_exact = _LIB_DIR / f"ragfs_python{abi3_suffix}"
-        if abi3_exact.exists():
-            return str(abi3_exact)
-        # Glob fallback: keep stable/generic artifacts, but never load a
-        # CPython-version-specific binary whose tag differs from EXT_SUFFIX.
-        for pattern in ("ragfs_python.cpython-*", "ragfs_python.abi3.*", "ragfs_python.*"):
-            for match in sorted(glob.glob(str(_LIB_DIR / pattern))):
-                if _is_compatible_ragfs_extension(match, ext_suffix):
-                    return match
-    except Exception:
-        pass
+    ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
+    # Exact match first: ragfs_python.cpython-312-darwin.so or ragfs_python.abi3.so
+    exact = _LIB_DIR / f"ragfs_python{ext_suffix}"
+    if exact.exists():
+        return str(exact)
+    # Try abi3 suffix explicitly first (stable ABI)
+    abi3_suffix = ".abi3.so"
+    if sys.platform == "win32":
+        abi3_suffix = ".abi3.pyd"
+    abi3_exact = _LIB_DIR / f"ragfs_python{abi3_suffix}"
+    if abi3_exact.exists():
+        return str(abi3_exact)
+    # Glob fallback: keep stable/generic artifacts, but never load a
+    # CPython-version-specific binary whose tag differs from EXT_SUFFIX.
+    for pattern in (
+        "ragfs_python.cpython-*",
+        "ragfs_python.cp*",
+        "ragfs_python.abi3.*",
+        "ragfs_python.*",
+    ):
+        for match in sorted(glob.glob(str(_LIB_DIR / pattern))):
+            if _is_compatible_ragfs_extension(match, ext_suffix):
+                return match
     return None
 
 
@@ -100,20 +133,30 @@ def _load_rust_binding():
     Searches openviking/lib/ for the pre-built native extension first,
     then falls back to a pip-installed ``ragfs_python`` package.
     """
-    try:
-        so_path = _find_ragfs_so()
-        if so_path:
+    errors = []
+    so_path = _find_ragfs_so()
+    if so_path:
+        try:
             spec = importlib.util.spec_from_file_location("ragfs_python", so_path)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"invalid import spec for {so_path}")
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             return mod.RAGFSBindingClient, None
+        except Exception as exc:
+            errors.append(f"vendored {so_path}: {type(exc).__name__}: {exc}")
+    else:
+        errors.append("no compatible vendored ragfs_python artifact found")
 
-        # Fallback: maybe ragfs_python was pip-installed (dev environment)
+    try:
+        # Fallback: maybe ragfs_python was pip-installed (dev environment).
         from ragfs_python import RAGFSBindingClient as _Rust
 
         return _Rust, None
-    except Exception:
-        raise ImportError("Rust binding not available")
+    except Exception as exc:
+        errors.append(f"import ragfs_python: {type(exc).__name__}: {exc}")
+
+    raise ImportError(_format_ragfs_load_error(errors))
 
 
 def get_binding_client():
@@ -136,10 +179,11 @@ try:
     RAGFSBindingClient, BindingFileHandle = get_binding_client()
     # Backward compatibility alias
     AGFSBindingClient = RAGFSBindingClient
-except Exception:
+except Exception as exc:
     _logger.warning(
-        "Failed to initialize RAGFSBindingClient during module import; "
-        "RAGFSBindingClient will be None. Use get_binding_client() for explicit handling."
+        "Failed to initialize RAGFSBindingClient during module import: %s. "
+        "RAGFSBindingClient will be None. Use get_binding_client() for explicit handling.",
+        exc,
     )
     RAGFSBindingClient = None
     AGFSBindingClient = None

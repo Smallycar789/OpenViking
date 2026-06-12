@@ -13,6 +13,16 @@ from setuptools.command.build_ext import build_ext
 from setuptools.command.build_py import build_py
 
 try:
+    from setuptools.command.develop import develop
+except ImportError:  # pragma: no cover - setuptools always provides this in normal builds
+    develop = None
+
+try:
+    from setuptools.command.editable_wheel import editable_wheel
+except ImportError:  # pragma: no cover - older setuptools fallback
+    editable_wheel = None
+
+try:
     from wheel.bdist_wheel import bdist_wheel
 except ImportError:  # pragma: no cover - local build_ext may not have wheel installed
     bdist_wheel = None
@@ -524,12 +534,53 @@ else:
     OpenVikingBdistWheel = None
 
 
+def _run_required_ragfs_build(command):
+    old_required = os.environ.get("OV_REQUIRE_RAGFS_BUILD")
+    os.environ["OV_REQUIRE_RAGFS_BUILD"] = "1"
+    try:
+        command.get_finalized_command("build_ext").build_ragfs_python_artifact()
+    finally:
+        if old_required is None:
+            os.environ.pop("OV_REQUIRE_RAGFS_BUILD", None)
+        else:
+            os.environ["OV_REQUIRE_RAGFS_BUILD"] = old_required
+
+
+if editable_wheel is not None:
+
+    class OpenVikingEditableWheel(editable_wheel):
+        def run(self):
+            # PEP 660 editable installs may not execute build_ext for package-data
+            # artifacts. Refresh the vendored RAGFS binding so `pip install -e .`
+            # is enough to align the active environment with this checkout.
+            _run_required_ragfs_build(self)
+            super().run()
+else:
+    OpenVikingEditableWheel = None
+
+
+if develop is not None:
+
+    class OpenVikingDevelop(develop):
+        def run(self):
+            # Legacy editable installs still go through develop. Keep the same
+            # RAGFS binding behavior as editable_wheel.
+            _run_required_ragfs_build(self)
+            super().run()
+else:
+    OpenVikingDevelop = None
+
+
 cmdclass = {
     "build_ext": OpenVikingBuildExt,
     "build_py": OpenVikingBuildPy,
 }
 if OpenVikingBdistWheel is not None:
     cmdclass["bdist_wheel"] = OpenVikingBdistWheel
+if OpenVikingEditableWheel is not None:
+    cmdclass["editable_wheel"] = OpenVikingEditableWheel
+if OpenVikingDevelop is not None:
+    cmdclass["develop"] = OpenVikingDevelop
 
 
 setup(

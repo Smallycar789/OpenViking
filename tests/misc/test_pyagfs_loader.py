@@ -54,3 +54,17 @@ def test_find_ragfs_so_allows_stable_abi_artifact(tmp_path, monkeypatch):
     abi3.touch()
 
     assert pyagfs._find_ragfs_so() == str(abi3)
+
+
+def test_format_ragfs_load_error_points_to_editable_reinstall(tmp_path, monkeypatch):
+    monkeypatch.setattr(pyagfs, "_LIB_DIR", tmp_path)
+    stale = tmp_path / "ragfs_python.cpython-310-x86_64-linux-gnu.so"
+    stale.touch()
+
+    message = pyagfs._format_ragfs_load_error(["load failed"])
+
+    assert "pip install -e ." in message
+    assert "ext_suffix=" in message
+    assert str(tmp_path) in message
+    assert str(stale) in message
+    assert "load failed" in message

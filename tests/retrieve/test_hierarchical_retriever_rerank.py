@@ -3,6 +3,8 @@
 
 """Hierarchical retriever rerank behavior tests."""
 
+import json
+
 import pytest
 
 from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever, RetrieverMode
@@ -257,6 +259,42 @@ def test_retriever_initializes_rerank_client(monkeypatch):
     )
 
     assert retriever._rerank_client is fake_client
+
+
+def test_build_rerank_document_enriches_memory_metadata_only():
+    assert (
+        HierarchicalRetriever._build_rerank_document(
+            {
+                "uri": "viking://resources/file-a",
+                "abstract": "plain resource",
+                "context_type": "resource",
+            }
+        )
+        == "plain resource"
+    )
+
+    document = HierarchicalRetriever._build_rerank_document(
+        {
+            "uri": "viking://user/alice/memories/entities/person/alice.md",
+            "abstract": "Alice joined the project.",
+            "context_type": "memory",
+            "memory_type": "entities",
+            "memory_fields": json.dumps(
+                {
+                    "category": "person",
+                    "name": "alice",
+                    "content": "not whitelisted",
+                }
+            ),
+        }
+    )
+
+    assert "URI: viking://user/alice/memories/entities/person/alice.md" in document
+    assert "MemoryType: entities" in document
+    assert "category: person" in document
+    assert "name: alice" in document
+    assert "content: not whitelisted" not in document
+    assert "Content:\nAlice joined the project." in document
 
 
 def test_merge_starting_points_prefers_rerank_scores_in_thinking_mode(monkeypatch):

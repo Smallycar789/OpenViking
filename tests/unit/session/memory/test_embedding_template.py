@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
 
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -169,6 +170,63 @@ class TestEmbeddingTextConstruction:
 
         vector_text = mock_from_context.call_args[0][0].get_vectorization_text()
         assert vector_text == "person -> alice -> Plain body"
+
+    @pytest.mark.asyncio
+    async def test_vectorized_memory_persists_rerank_metadata(self):
+        registry = MemoryTypeRegistry(load_schemas=False)
+        registry._types["entities"] = registry._parse_memory_type(
+            {
+                "memory_type": "entities",
+                "directory": "viking://user/{{ user_space }}/memories/entities",
+                "filename_template": "{{ name }}.md",
+                "embedding_template": "{{ category }} -> {{ name }} -> {{ content }}",
+                "fields": [
+                    {"name": "category", "type": "string"},
+                    {"name": "name", "type": "string"},
+                    {"name": "content", "type": "string"},
+                ],
+            }
+        )
+
+        updater = MemoryUpdater(registry=registry, vikingdb=Mock())
+        updater._viking_fs = Mock()
+        updater._viking_fs.read_file = AsyncMock(
+            return_value=MemoryFileUtils.write(
+                MemoryFile(
+                    uri="viking://user/alice/memories/entities/person/alice.md",
+                    memory_type="entities",
+                    content="Plain body",
+                    extra_fields={
+                        "category": "person",
+                        "name": "alice",
+                        "content": "extra content should not be duplicated",
+                    },
+                )
+            )
+        )
+        updater._vikingdb.enqueue_embedding_msg = AsyncMock(return_value=True)
+
+        result = MemoryUpdateResult()
+        result.add_written("viking://user/alice/memories/entities/person/alice.md")
+        ctx = SimpleNamespace(user=None, account_id="default")
+
+        with patch.object(EmbeddingMsgConverter, "from_context") as mock_from_context:
+            mock_from_context.side_effect = lambda context: SimpleNamespace(
+                telemetry_id=None, id="msg-1", message=context.get_vectorization_text()
+            )
+            await updater._vectorize_memories(
+                result,
+                ctx,
+                extract_context=None,
+                uri_memory_type_map={
+                    "viking://user/alice/memories/entities/person/alice.md": "entities"
+                },
+            )
+
+        context_data = mock_from_context.call_args[0][0].to_dict()
+        memory_fields = json.loads(context_data["memory_fields"])
+        assert context_data["memory_type"] == "entities"
+        assert memory_fields == {"category": "person", "name": "alice"}
 
     @pytest.mark.asyncio
     async def test_plain_content_fallback_still_works(self):

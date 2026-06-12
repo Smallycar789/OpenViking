@@ -9,6 +9,7 @@ to the storage system.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 if TYPE_CHECKING:
@@ -36,6 +37,55 @@ from openviking_cli.exceptions import NotFoundError
 from openviking_cli.utils import get_logger
 
 logger = get_logger(__name__)
+
+
+RERANK_MEMORY_FIELD_WHITELIST = frozenset(
+    {
+        "category",
+        "description",
+        "event_name",
+        "experience_name",
+        "goal",
+        "name",
+        "preference",
+        "retrieval_anchor",
+        "skill_name",
+        "summary",
+        "title",
+        "topic",
+        "tool_name",
+        "trajectory_name",
+        "user",
+    }
+)
+RERANK_MEMORY_FIELD_MAX_CHARS = 512
+
+
+def _stringify_rerank_memory_field(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        text = value
+    else:
+        try:
+            text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+        except TypeError:
+            text = str(value)
+    text = text.strip()
+    if len(text) > RERANK_MEMORY_FIELD_MAX_CHARS:
+        return f"{text[:RERANK_MEMORY_FIELD_MAX_CHARS]}..."
+    return text
+
+
+def _select_rerank_memory_fields(fields: Dict[str, Any]) -> Dict[str, str]:
+    selected: Dict[str, str] = {}
+    for key in sorted(RERANK_MEMORY_FIELD_WHITELIST):
+        if key not in fields:
+            continue
+        value = _stringify_rerank_memory_field(fields[key])
+        if value:
+            selected[key] = value
+    return selected
 
 
 async def write_stored_links(
@@ -716,6 +766,10 @@ class MemoryUpdater:
                     level=ContextLevel.DETAIL,
                     user=ctx.user,
                     account_id=ctx.account_id,
+                    meta={
+                        "memory_type": memory_type or "",
+                        "memory_fields": _select_rerank_memory_fields(mf.extra_fields),
+                    },
                 )
                 memory_context.set_vectorize(Vectorize(text=embedding_text))
 

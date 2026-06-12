@@ -9,6 +9,7 @@ and rerank-based relevance scoring.
 
 import asyncio
 import heapq
+import json
 import logging
 import math
 import time
@@ -52,6 +53,24 @@ class HierarchicalRetriever:
     GLOBAL_SEARCH_TOPK = 10  # Global retrieval count (more candidates = better rerank precision)
     MAX_PARALLEL_CHILD_SEARCHES = 4  # Limit per-request fan-out against remote vector stores
     LEVEL_URI_SUFFIX = {0: ".abstract.md", 1: ".overview.md"}
+    RERANK_MEMORY_FIELD_WHITELIST = (
+        "category",
+        "name",
+        "event_name",
+        "goal",
+        "user",
+        "topic",
+        "skill_name",
+        "tool_name",
+        "trajectory_name",
+        "experience_name",
+        "retrieval_anchor",
+        "title",
+        "preference",
+        "summary",
+        "description",
+    )
+    RERANK_MEMORY_FIELD_MAX_CHARS = 512
 
     def __init__(
         self,
@@ -258,6 +277,66 @@ class HierarchicalRetriever:
         telemetry.count("vector.scanned", len(results))
         return results
 
+    @staticmethod
+    def _parse_memory_fields(raw: Any) -> Dict[str, Any]:
+        if isinstance(raw, dict):
+            return raw
+        if not isinstance(raw, str) or not raw.strip():
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+
+    @classmethod
+    def _format_rerank_field_value(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, str):
+            text = value
+        else:
+            try:
+                text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+            except TypeError:
+                text = str(value)
+        text = text.strip()
+        if len(text) > cls.RERANK_MEMORY_FIELD_MAX_CHARS:
+            return f"{text[:cls.RERANK_MEMORY_FIELD_MAX_CHARS]}..."
+        return text
+
+    @classmethod
+    def _build_rerank_document(cls, result: Dict[str, Any]) -> str:
+        abstract = str(result.get("abstract", "") or "")
+        context_type = str(result.get("context_type", "") or "")
+        memory_type = str(result.get("memory_type", "") or "")
+        memory_fields = cls._parse_memory_fields(result.get("memory_fields"))
+
+        if context_type != "memory" and not memory_type and not memory_fields:
+            return abstract
+
+        parts: List[str] = []
+        uri = str(result.get("uri", "") or "")
+        if uri:
+            parts.append(f"URI: {uri}")
+        if memory_type:
+            parts.append(f"MemoryType: {memory_type}")
+
+        field_lines = []
+        for key in cls.RERANK_MEMORY_FIELD_WHITELIST:
+            if key not in memory_fields:
+                continue
+            value = cls._format_rerank_field_value(memory_fields[key])
+            if value:
+                field_lines.append(f"{key}: {value}")
+        if field_lines:
+            parts.append("MemoryFields:\n" + "\n".join(field_lines))
+
+        if abstract:
+            parts.append("Content:\n" + abstract)
+
+        return "\n\n".join(parts) or abstract
+
     def _rerank_scores(
         self,
         query: str,
@@ -311,7 +390,7 @@ class HierarchicalRetriever:
             s if math.isfinite(s) else 0.0 for s in (r.get("_score", 0.0) for r in global_results)
         ]
         if self._rerank_client and mode == RetrieverMode.THINKING:
-            docs = [str(r.get("abstract", "")) for r in global_results]
+            docs = [self._build_rerank_document(r) for r in global_results]
             query_scores = self._rerank_scores(query, docs, default_scores)
             for i, r in enumerate(global_results):
                 # 只添加非 level 2 的项目到起始点
@@ -349,7 +428,7 @@ class HierarchicalRetriever:
             for s in (r.get("_score", 0.0) for r in initial_candidates)
         ]
         if self._rerank_client and mode == RetrieverMode.THINKING:
-            docs = [str(r.get("abstract", "")) for r in initial_candidates]
+            docs = [self._build_rerank_document(r) for r in initial_candidates]
             query_scores = self._rerank_scores(query, docs, default_scores)
         else:
             query_scores = default_scores
@@ -473,7 +552,7 @@ class HierarchicalRetriever:
                     s if math.isfinite(s) else 0.0 for s in (r.get("_score", 0.0) for r in results)
                 ]
                 if self._rerank_client and mode == RetrieverMode.THINKING:
-                    documents = [str(r.get("abstract", "")) for r in results]
+                    documents = [self._build_rerank_document(r) for r in results]
                     query_scores = self._rerank_scores(query, documents, query_scores)
 
                 for r, score in zip(results, query_scores, strict=True):

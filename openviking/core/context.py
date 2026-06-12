@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0
 """Unified context class for OpenViking."""
 
+import json
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
@@ -194,6 +195,20 @@ class Context:
         if self.context_type == "skill":
             data["name"] = self.meta.get("name", "")
             data["description"] = self.meta.get("description", "")
+
+        # Add memory rerank anchors from meta. These are persisted as top-level
+        # scalar fields so vector query results can enrich rerank documents.
+        if self.context_type == "memory":
+            data["memory_type"] = str(self.meta.get("memory_type", "") or "")
+            memory_fields = self.meta.get("memory_fields", {})
+            if isinstance(memory_fields, str):
+                data["memory_fields"] = memory_fields
+            elif isinstance(memory_fields, dict):
+                data["memory_fields"] = json.dumps(
+                    memory_fields, ensure_ascii=False, sort_keys=True
+                )
+            else:
+                data["memory_fields"] = ""
 
         return data
 

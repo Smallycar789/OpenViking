@@ -105,6 +105,7 @@ class CollectionSchemas:
                 {"FieldName": "abstract", "FieldType": "string"},
                 {"FieldName": "memory_type", "FieldType": "string"},
                 {"FieldName": "memory_fields", "FieldType": "string"},
+                {"FieldName": "embedding_text", "FieldType": "string"},
                 {"FieldName": "account_id", "FieldType": "string"},
                 {"FieldName": "owner_user_id", "FieldType": "string"},
                 {"FieldName": "owner_agent_id", "FieldType": "string"},

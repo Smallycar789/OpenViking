@@ -264,6 +264,13 @@ class HierarchicalRetriever:
             return abstract
         return str(result.get("embedding_text", "") or "") or abstract
 
+    @classmethod
+    def _llm_context_text(cls, result: Dict[str, Any]) -> str:
+        abstract = str(result.get("abstract", "") or "")
+        if str(result.get("context_type", "") or "") != "memory":
+            return abstract
+        return str(result.get("embedding_text", "") or "") or abstract
+
     def _rerank_scores(
         self,
         query: str,
@@ -607,7 +614,7 @@ class HierarchicalRetriever:
                     if c.get("context_type")
                     else ContextType.RESOURCE,
                     level=level,
-                    abstract=c.get("abstract", ""),
+                    abstract=self._llm_context_text(c),
                     category=c.get("category", ""),
                     score=final_score,
                     relations=relations,

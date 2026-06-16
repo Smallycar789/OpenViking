@@ -351,16 +351,20 @@ The final output of the model must strictly follow the JSON Schema format shown 
                                         old_content.extra_fields[field_name]
                                     )
                     else:
-                        resolved_op.uris = self._isolation_handler.calculate_memory_uris(
+                        resolved_op.uris = self._canonicalize_generated_memory_uris(
+                            self._isolation_handler.calculate_memory_uris(
+                                memory_type_schema=schema,
+                                operation=resolved_op,
+                                extract_context=self._extract_context,
+                            )
+                        )
+                else:
+                    resolved_op.uris = self._canonicalize_generated_memory_uris(
+                        self._isolation_handler.calculate_memory_uris(
                             memory_type_schema=schema,
                             operation=resolved_op,
                             extract_context=self._extract_context,
                         )
-                else:
-                    resolved_op.uris = self._isolation_handler.calculate_memory_uris(
-                        memory_type_schema=schema,
-                        operation=resolved_op,
-                        extract_context=self._extract_context,
                     )
 
                 upsert_operations.append(resolved_op)
@@ -389,6 +393,10 @@ The final output of the model must strictly follow the JSON Schema format shown 
                     break
 
         return resolved, raw_links
+
+    def _canonicalize_generated_memory_uris(self, uris: List[str]) -> List[str]:
+        """Canonicalize newly generated memory URIs before write/read checks."""
+        return [uri.lower() for uri in uris]
 
     async def finalize_operations(self, operations: ResolvedOperations, raw_links: List) -> None:
         """Register new page_ids and resolve links after refetch is complete.
